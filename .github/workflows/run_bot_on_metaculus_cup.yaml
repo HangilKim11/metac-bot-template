@@ -14,6 +14,9 @@ concurrency:
 # Daily job to run the simple forecast bot
 jobs:
   forecast_job:
+    # Scheduled runs only start after the repository variable BOT_LIVE is set to true
+    # (Settings -> Secrets and variables -> Actions -> Variables). Manual runs always work.
+    if: github.event_name == 'workflow_dispatch' || vars.BOT_LIVE == 'true'
     runs-on: ubuntu-latest # determines the machine that will run the job - keep as is
     steps: # sets up the steps that will be run in order
       # setup repository with all necessary dependencies - keep as is
@@ -43,3 +46,6 @@ jobs:
           ASKNEWS_CLIENT_ID: ${{ secrets.ASKNEWS_CLIENT_ID }}
           ASKNEWS_SECRET: ${{ secrets.ASKNEWS_SECRET }}
           KEENABLE_API_KEY: ${{ secrets.KEENABLE_API_KEY }}
+          BOT_MODEL_DEFAULT: ${{ vars.BOT_MODEL_DEFAULT }}
+          BOT_MODEL_RESEARCHER: ${{ vars.BOT_MODEL_RESEARCHER }}
+          BOT_MODEL_HELPER: ${{ vars.BOT_MODEL_HELPER }}

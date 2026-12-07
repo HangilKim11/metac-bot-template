@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -707,9 +708,44 @@ if __name__ == "__main__":
     publish_to_metaculus = True
     print_startup_banner(run_mode, will_publish=publish_to_metaculus)
 
-    # Configure the bot. The `llms=` block below is commented out to use
-    # whichever default models forecasting-tools picks based on your env vars;
-    # uncomment and edit to pin specific models.
+    # Pin the models. forecasting-tools' fallback defaults with only an
+    # OpenRouter key are gpt-4o (2024) and gpt-4o-search-preview, which is no
+    # longer listed on OpenRouter, so the template defaults are not used here.
+    # Each model can be changed without editing code: set the env var locally
+    # or as a GitHub repository variable (Settings -> Secrets and variables ->
+    # Actions -> Variables). An empty value falls back to the default below.
+    def _env_or(name: str, default: str) -> str:
+        return os.getenv(name, "").strip() or default
+
+    main_model = _env_or("BOT_MODEL_DEFAULT", "openrouter/openai/gpt-6.2-sol")
+    # ":online" makes OpenRouter add web search results to the call.
+    # Also accepts the template's named researchers, e.g. "keenable" or
+    # "asknews/news-summaries" (the latter needs ASKNEWS_* keys).
+    research_model = _env_or("BOT_MODEL_RESEARCHER", f"{main_model}:online")
+    helper_model = _env_or(
+        "BOT_MODEL_HELPER", "openrouter/anthropic/claude-haiku-5.5"
+    )
+    named_researchers = {
+        "keenable",
+        "no_research",
+        "asknews/news-summaries",
+        "asknews/deep-research/low-depth",
+        "asknews/deep-research/medium-depth",
+        "asknews/deep-research/high-depth",
+    }
+    researcher: str | GeneralLlm = (
+        research_model
+        if research_model in named_researchers
+        or research_model.startswith("smart-searcher")
+        else GeneralLlm(
+            model=research_model, temperature=0.1, timeout=180, allowed_tries=2
+        )
+    )
+    logger.info(
+        f"Models -> default: {main_model} | researcher: {research_model} | "
+        f"summarizer/parser: {helper_model}"
+    )
+
     template_bot = FallTemplateBot2026(
         research_reports_per_question=1,
         predictions_per_research_report=5,
@@ -718,17 +754,17 @@ if __name__ == "__main__":
         folder_to_save_reports_to=None,
         skip_previously_forecasted_questions=True,
         extra_metadata_in_explanation=True,
-        # llms={
-        #     "default": GeneralLlm(
-        #         model="openrouter/openai/gpt-4o",
-        #         temperature=0.3,
-        #         timeout=40,
-        #         allowed_tries=2,
-        #     ),
-        #     "summarizer": "openai/gpt-4o-mini",
-        #     "researcher": "asknews/news-summaries",
-        #     "parser": "openai/gpt-4o-mini",
-        # },
+        llms={
+            "default": GeneralLlm(
+                model=main_model,
+                temperature=0.3,
+                timeout=180,
+                allowed_tries=2,
+            ),
+            "summarizer": helper_model,
+            "researcher": researcher,
+            "parser": helper_model,
+        },
     )
 
     # Per-mode tournament URL shown in the summary banner footer. These
